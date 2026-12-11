@@ -77,7 +77,7 @@ describe('baueEinsatz: Zeilen', () => {
   });
 });
 
-describe('baueEinsatz: Mindestbesetzung, eigene Zeile, „kann nicht“ und neu', () => {
+describe('baueEinsatz: Mindestbesetzung, eigene Zeile und „kann nicht“', () => {
   it('unterbesetzt: weniger Personen als die Mindestbesetzung, aber nicht leer', () => {
     const karten = tageskarten(tage, oeffnung, [dienst({ id: 'a', datum: '2027-03-03', personen: ['ben'] }), dienst({ id: 'b', datum: '2027-03-08', personen: ['ben', 'anna'] })]);
     const { spalten } = baueEinsatz(karten, mitglieder, [], [], 't1', heute, { mindestbesetzung: 2 });
@@ -100,14 +100,6 @@ describe('baueEinsatz: Mindestbesetzung, eigene Zeile, „kann nicht“ und neu'
     expect(zeilen.find((z) => z.person_id === 'anna')!.zellen[1]!.abwesend).toBe('urlaub');
   });
 
-  it('neu: nur in der eigenen Zeile und nur, was nach dem letzten Besuch eingeteilt wurde', () => {
-    const d = dienst({ id: 'a', datum: '2027-03-03', personen: ['ben', 'anna'], seit: { ben: '2027-03-02T10:00:00Z', anna: '2027-03-02T10:00:00Z' } });
-    const alt = dienst({ id: 'b', datum: '2027-03-08', personen: ['ben'], seit: { ben: '2027-02-20T10:00:00Z' } });
-    const { zeilen } = baueEinsatz(tageskarten(tage, oeffnung, [d, alt]), mitglieder, [], [], 't1', heute, { ichId: 'ben', letzterBesuch: '2027-03-01T00:00:00Z' });
-    expect(zeilen[0]!.zellen.map((c) => c.neu)).toEqual([false, true, false]);
-    expect(zeilen.find((z) => z.person_id === 'anna')!.zellen[1]!.neu).toBe(false);
-    expect(baueEinsatz(tageskarten(tage, oeffnung, [d]), mitglieder, [], [], 't1', heute, { ichId: 'ben', letzterBesuch: null }).zeilen[0]!.zellen[1]!.neu).toBe(false);
-  });
 });
 
 describe('baueEinsatz: Abwesenheit „Sonstiges“', () => {
@@ -115,5 +107,36 @@ describe('baueEinsatz: Abwesenheit „Sonstiges“', () => {
     const { zeilen } = bau([], { abw: [{ id: 's', person_id: 'ben', datum: '2027-03-03', typ: 'sonstiges', notiz: 'Fortbildung' }] });
     const c = zeilen.find((z) => z.person_id === 'ben')!.zellen[1]!;
     expect([c.abwesend, c.abwesendText]).toEqual(['sonstiges', 'Fortbildung']);
+  });
+});
+
+describe('baueEinsatz: Diensttage unten in der Tabelle', () => {
+  it('Urlaub an einem Öffnungstag zählt als Diensttag, krank nicht; Dienst und Urlaub am selben Tag zählen einmal', () => {
+    const abw: Abwesenheit[] = [
+      { id: 'u1', person_id: 'ben', datum: '2027-03-03', typ: 'urlaub', notiz: null },
+      { id: 'u2', person_id: 'ben', datum: '2027-03-01', typ: 'urlaub', notiz: null },
+      { id: 'k', person_id: 'anna', datum: '2027-03-03', typ: 'krank', notiz: null },
+    ];
+    const { zeilen } = bau([dienst({ id: 'a', datum: '2027-03-01', personen: ['ben'] })], { abw });
+    expect(zeilen.find((z) => z.person_id === 'ben')!.tage).toBe(2);
+    expect(zeilen.find((z) => z.person_id === 'anna')!.tage).toBe(0);
+  });
+
+  it('Urlaub zählt nicht an Feiertagen und an Tagen ohne Öffnung (Spalte nur wegen eines Sonderdiensts)', () => {
+    const abw: Abwesenheit[] = [
+      { id: 'u1', person_id: 'ben', datum: '2027-03-08', typ: 'urlaub', notiz: null },
+      { id: 'u2', person_id: 'ben', datum: '2027-03-02', typ: 'urlaub', notiz: null },
+    ];
+    const { zeilen } = bau([dienst({ id: 's', datum: '2027-03-02', ist_sonder: true, bezeichnung: 'Putztag', personen: ['anna'] })],
+      { abw, feiertage: [{ id: 'f', treff_id: null, datum: '2027-03-08', bezeichnung: 'Feiertag' }] });
+    expect(zeilen.find((z) => z.person_id === 'ben')!.tage).toBe(0);
+  });
+
+  it('regulärer Dienst und Sonderdienst am selben Tag zählen als ein Diensttag', () => {
+    const { zeilen } = bau([
+      dienst({ id: 'a', datum: '2027-03-03', personen: ['ben'] }),
+      dienst({ id: 's', datum: '2027-03-03', ist_sonder: true, bezeichnung: 'Elternabend', personen: ['ben'] }),
+    ]);
+    expect(zeilen.find((z) => z.person_id === 'ben')!.tage).toBe(1);
   });
 });

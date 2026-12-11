@@ -135,12 +135,37 @@ describe('Dienstplan: Anzeige', () => {
     expect(within(tabelle).getByText('Anna Adler')).toBeInTheDocument();
   });
 
-  it('neu seit dem letzten Besuch eingeteilte Dienste sind markiert; der Besuch wird gemerkt', async () => {
+  it('neue Einteilungen: Hinweis über der Tabelle (auch außerhalb der Woche); bleibt bis „Gesehen“', async () => {
+    const spaeter = addTage(mo, 21);
     vi.mocked(api.holeDiensteGesehen).mockResolvedValue('2020-01-01T00:00:00Z');
     vi.mocked(api.listeDienste).mockResolvedValue([dienst({ id: 'd1', datum: mo, personen: ['ich'], seit: { ich: '2026-01-01T00:00:00Z' } })]);
+    vi.mocked(api.listeMeineDienste).mockResolvedValue([
+      { id: 'd1', datum: mo, von: '15:00', bis: '19:00', ist_sonder: false, bezeichnung: null, treff_id: 't1', treff_name: 'Treff Nord', eingeteilt_am: '2026-01-01T00:00:00Z' },
+      { id: 'd9', datum: spaeter, von: '10:00', bis: '12:00', ist_sonder: true, bezeichnung: 'Fest', treff_id: 't1', treff_name: 'Treff Nord', eingeteilt_am: '2026-01-02T00:00:00Z' },
+      { id: 'x1', datum: mi, von: '15:00', bis: '19:00', ist_sonder: false, bezeichnung: null, treff_id: 'anderer', treff_name: 'Anderer', eingeteilt_am: '2026-01-02T00:00:00Z' },
+      { id: 'alt', datum: mi, von: '15:00', bis: '19:00', ist_sonder: false, bezeichnung: null, treff_id: 't1', treff_name: 'Treff Nord', eingeteilt_am: '2019-01-01T00:00:00Z' },
+    ]);
     await zeige(betreuerin);
-    expect(await within(screen.getByRole('list', { name: 'Meine Dienste im Zeitraum' })).findByText('neu')).toBeInTheDocument();
+    const hinweis = await screen.findByRole('region', { name: 'Neue Einteilungen' });
+    expect(hinweis).toHaveTextContent('2 neue Einteilungen für dich');
+    expect(within(hinweis).getAllByRole('listitem')).toHaveLength(2);                       // anderer Treff und alte Einteilung fehlen
+    expect(hinweis).toHaveTextContent('(Sonderdienst Fest)');
+    expect(api.merkeDiensteGesehen).not.toHaveBeenCalled();                                  // nicht schon beim Öffnen
+    // ein Tag außerhalb der angezeigten Woche: der Dienstplan blättert dorthin und öffnet ihn
+    await userEvent.click(within(hinweis).getByRole('button', { name: new RegExp(esc(formatKurz(spaeter))) }));
+    expect(await screen.findByRole('dialog', { name: new RegExp(esc(formatDatum(spaeter))) })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Neue Einteilungen' })).getByRole('button', { name: 'Gesehen' }));
     expect(api.merkeDiensteGesehen).toHaveBeenCalledWith('ich');
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Neue Einteilungen' })).not.toBeInTheDocument());
+  });
+
+  it('erster Besuch (noch kein Stand): Ausgangspunkt wird gemerkt, nichts gilt als neu', async () => {
+    vi.mocked(api.holeDiensteGesehen).mockResolvedValue(null);
+    vi.mocked(api.listeMeineDienste).mockResolvedValue([{ id: 'd1', datum: mo, von: '15:00', bis: '19:00', ist_sonder: false, bezeichnung: null, treff_id: 't1', treff_name: 'Treff Nord', eingeteilt_am: '2026-01-01T00:00:00Z' }]);
+    await zeige(betreuerin);
+    await vi.waitFor(() => expect(api.merkeDiensteGesehen).toHaveBeenCalledWith('ich'));
+    expect(screen.queryByRole('region', { name: 'Neue Einteilungen' })).not.toBeInTheDocument();
   });
 
   it('meldet Ladefehler', async () => {

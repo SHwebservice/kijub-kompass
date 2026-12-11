@@ -8,10 +8,10 @@ import { sendePush } from '../../mitteilungen/senden';
 import { formatDatum, heuteIso } from '../../freizeiten/logik';
 import {
   holeTreffTeam, legeDienstplanKommentarAn, listeAbwesenheiten, listeDienste, listeDienstplanKommentare, listeFeiertage, listeSchliesszeiten,
-  listeTreffAbsprachen, listeVeroeffentlicht, listeVerhinderungen, loescheDienstplanKommentar, type TreffDetailDaten,
+  listeMeineDienste, listeTreffAbsprachen, listeVeroeffentlicht, listeVerhinderungen, loescheDienstplanKommentar, type TreffDetailDaten,
 } from '../../treffs/api';
 import {
-  addTage, feiertagAm, geschlosseneZeiten, monatErster, monateDer, monatText, monatVersatz, montagVon, mitVerhinderungen, offeneWuensche, tageDerAnsicht, tageskarten,
+  addTage, feiertagAm, istNeu, geschlosseneZeiten, monatErster, monateDer, monatText, monatVersatz, montagVon, mitVerhinderungen, offeneWuensche, tageDerAnsicht, tageskarten,
   wochenText, type Dienst,
 } from '../../treffs/dienstplan';
 import { LEERER_ENTWURF, mitEntwurf, type Entwurf } from '../../treffs/entwurf';
@@ -30,7 +30,8 @@ import { AbwesenheitBearbeiten, AbwesenheitSheet, type AbwesenheitErgebnis } fro
 import { AbwesenheitenListe } from './AbwesenheitenListe';
 import { kurzTag, type Block } from '../../treffs/abwesenheit';
 import { Sheet } from '../../components/Sheet';
-import { useLetzterBesuchDienste } from '../dienste/gesehen';
+import { useDiensteGesehen } from '../dienste/gesehen';
+import { NeueDienste } from '../dienste/NeueDienste';
 
 type Ansicht = 'woche' | 'monat';
 type Ziel = { art: 'tag'; datum: string } | { art: 'sonder'; dienst: Dienst | null; datum: string } | { art: 'schliess'; datum?: string; feiertag?: boolean }
@@ -66,9 +67,11 @@ export function DienstplanTab({ treff: t, rolle }: { treff: TreffDetailDaten; ro
   const veroeffentlicht = useLaden(async () => ((await listeVeroeffentlicht([t.id], von, bis)) ?? []).map((m) => m.monat), `veroeffentlicht-${schluessel}`);
   const absprachen = useLaden(() => listeTreffAbsprachen(t.id), `treffabsprachen-${t.id}`);
   const kommentare = useLaden(async () => (ansicht === 'woche' ? listeDienstplanKommentare(t.id, montag) : []), `dp-kommentare-${t.id}-${ansicht}-${montag}`);
-  const letzterBesuch = useLetzterBesuchDienste(ich?.id);
+  const { seit: letzterBesuch, gesehen } = useDiensteGesehen(ich?.id);
+  // Eigene kommende Dienste in diesem Treff (auch außerhalb des angezeigten Zeitraums) – für den Hinweis auf neue Einteilungen
+  const meine = useLaden(async () => (ich ? (await listeMeineDienste(ich.id, heute, addTage(heute, 180))) ?? [] : []), `meine-dienste-${t.id}-${ich?.id}-${heute}`);
   useLive(['dienste', 'dienst_zuteilungen', 'dienst_wuensche', 'feiertage', 'treff_schliesszeiten', 'dienstplan_kommentare', 'dienstplan_monate', 'notizen', 'treff_team'], () => {
-    dienste.neuLaden(); feiertage.neuLaden(); schliesszeiten.neuLaden(); kommentare.neuLaden(); absprachen.neuLaden(); team.neuLaden(); veroeffentlicht.neuLaden();
+    dienste.neuLaden(); meine.neuLaden(); feiertage.neuLaden(); schliesszeiten.neuLaden(); kommentare.neuLaden(); absprachen.neuLaden(); team.neuLaden(); veroeffentlicht.neuLaden();
   });
 
   // ?zeige=abwesenheiten (z. B. von der Startseite) öffnet gleich die Übersicht der Abwesenheiten
@@ -205,6 +208,10 @@ export function DienstplanTab({ treff: t, rolle }: { treff: TreffDetailDaten; ro
         <Card><p>{t.oeffnungszeiten.length === 0 ? 'Der Treff hat noch keine Öffnungstage.' : `${ansicht === 'woche' ? 'In dieser Woche' : 'In diesem Monat'} gibt es keinen Dienst.`}</p></Card>
       )}
 
+      {imTeam && (
+        <NeueDienste dienste={(meine.daten ?? []).filter((d) => d.treff_id === t.id && istNeu(d.eingeteilt_am, letzterBesuch))} tagOeffnen={tagZeigen} gesehen={gesehen} />
+      )}
+
       {!laedt && imTeam && !verwaltung && karten.length > 0 && (
         <MeinPlan karten={karten} ichId={ich.id} heute={heute} zeitraum={zeitraumText} letzterBesuch={letzterBesuch} veroeffentlicht={fest}
           abwesenheiten={abw} nurIch={nurIch} setNurIch={setNurIch} tagOeffnen={(datum) => setZiel({ art: 'tag', datum })} />
@@ -213,7 +220,7 @@ export function DienstplanTab({ treff: t, rolle }: { treff: TreffDetailDaten; ro
       {!laedt && (
         <Einsatzmatrix karten={editierend ? mitEntwurf(karten, entwurf) : karten} mitglieder={mitglieder} abwesenheiten={abw} feiertage={feiertage.daten ?? []}
           treffId={t.id} ichId={ich.id} heute={heute} mitWuenschen={verwaltung} zeitraum={ansicht === 'woche' ? 'Woche' : 'Monat'}
-          mindestbesetzung={mindest} letzterBesuch={letzterBesuch} stunden={verwaltung ? { mitHoechst: ansicht === 'monat' } : undefined}
+          mindestbesetzung={mindest} stunden={verwaltung ? { mitHoechst: ansicht === 'monat' } : undefined}
           nurIch={nurIch && !verwaltung}
           bearbeiten={editierend ? { gespeichert: karten, entwurf, aendern: (f) => setEntwurf(f) } : undefined}
           tagOeffnen={editierend ? undefined : (datum) => setZiel({ art: 'tag', datum })} zelleKlickbar={zelleKlickbar}

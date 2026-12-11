@@ -29,8 +29,6 @@ interface Props {
   zeitraum: string;
   /** Ab wie vielen Personen ein Öffnungstag ausreichend besetzt ist. */
   mindestbesetzung?: number;
-  /** Letzter Besuch: neuere Einteilungen in der eigenen Zeile sind markiert. */
-  letzterBesuch?: string | null;
   /** Zeile mit den Stunden je Person (Treffleitung und Koordination); `mitHoechst` vergleicht mit den Höchststunden im Monat. */
   stunden?: { mitHoechst: boolean };
   /** Nur die eigene Spalte zeigen. */
@@ -55,7 +53,7 @@ const ZEICHEN: Record<Abwesenheit['typ'], string> = { urlaub: 'U', krank: 'K', s
  * mehrere Tage ziehen, der Knopf am Namen füllt oder leert die ganze Spalte.
  */
 export function Einsatzmatrix({
-  karten, mitglieder, abwesenheiten, feiertage, treffId, ichId, heute, mitWuenschen, zeitraum, mindestbesetzung = 1, letzterBesuch = null,
+  karten, mitglieder, abwesenheiten, feiertage, treffId, ichId, heute, mitWuenschen, zeitraum, mindestbesetzung = 1,
   stunden, nurIch = false, bearbeiten, tagOeffnen, zelleKlickbar, kopf, personOeffnen,
 }: Props) {
   const [hinweis, setHinweis] = useState<string | null>(null);
@@ -70,7 +68,7 @@ export function Einsatzmatrix({
   }, []);
 
   if (karten.length === 0 || mitglieder.length === 0) return null;
-  const { spalten, zeilen: alleZeilen } = baueEinsatz(karten, mitglieder, abwesenheiten, feiertage, treffId, heute, { mitWuenschen, mindestbesetzung, ichId, letzterBesuch });
+  const { spalten, zeilen: alleZeilen } = baueEinsatz(karten, mitglieder, abwesenheiten, feiertage, treffId, heute, { mitWuenschen, mindestbesetzung, ichId });
   const zeilen = nurIch && alleZeilen.some((z) => z.person_id === ichId) ? alleZeilen.filter((z) => z.person_id === ichId) : alleZeilen;
   const unbesetzt = spalten.filter((s) => s.unbesetzt).length;
   const unterbesetzt = spalten.filter((s) => s.unterbesetzt).length;
@@ -80,7 +78,6 @@ export function Einsatzmatrix({
   const mitStunden = !!stunden || !!b;
   const verhindertDa = zeilen.some((z) => z.zellen.some((c) => c.abwesend === 'verhindert'));
   const sonstigesDa = zeilen.some((z) => z.zellen.some((c) => c.abwesend === 'sonstiges'));
-  const neuDa = zeilen.some((z) => z.zellen.some((c) => c.neu));
 
   const zelleSetzen = (datum: string, person: string, wert: boolean, einzeln: boolean) => {
     if (!b) return;
@@ -184,7 +181,6 @@ export function Einsatzmatrix({
                         {c.sonder.length > 0 && <><span className="einsatz__sonder" aria-hidden="true">★</span><span className="sr-only">Sonderdienst: {c.sonder.join(', ')}</span></>}
                         {c.abwesend && <><span className="einsatz__abwesend" aria-hidden="true" title={c.abwesendText ?? undefined}>{ZEICHEN[c.abwesend]}</span><span className="sr-only">{c.abwesend === 'verhindert' ? 'kann nicht' : `abwesend: ${c.abwesendText}`}</span></>}
                         {c.wunsch && <><span className="einsatz__wunsch" aria-hidden="true">?</span><span className="sr-only">wünscht den Dienst</span></>}
-                        {c.neu && <><span className="einsatz__neu" aria-hidden="true" /><span className="sr-only">neu</span></>}
                       </>
                     );
                     const spalteIch = ich ? ' einsatz__zelle--ich' : '';
@@ -272,7 +268,6 @@ export function Einsatzmatrix({
         {sonstigesDa && <li><span className="einsatz__abwesend" aria-hidden="true">A</span> abwesend (Sonstiges, z. B. Fortbildung)</li>}
         {verhindertDa && <li><span className="einsatz__abwesend" aria-hidden="true">✕</span> kann nicht</li>}
         {mitWuenschen && <li><span className="einsatz__wunsch" aria-hidden="true">?</span> Wunsch offen</li>}
-        {neuDa && <li><span className="einsatz__neu" aria-hidden="true" /> neu seit deinem letzten Besuch</li>}
         {b && <li><span className="einsatz__legende-neu" aria-hidden="true">●</span> neu im Entwurf</li>}
         {b && <li><span className="einsatz__weg" aria-hidden="true">○</span> wird herausgenommen</li>}
         {tagOeffnen && !b && <li>Tag antippen: Einzelheiten{mitWuenschen ? ', zuteilen und Wünsche beantworten' : ''}</li>}

@@ -53,9 +53,30 @@ describe('baueMonatsplan', () => {
     expect(zeile(p, '2026-11-24').hinweis).toBe('Geschlossen: Fortbildung');
   });
 
-  it('Summen je Person: Dienste und Stunden', () => {
+  it('Summen je Person: Diensttage (Urlaub an einem Öffnungstag zählt mit, krank nicht) und Stunden', () => {
     const p = baueMonatsplan(eingabe());
-    expect(p.summen).toEqual([{ dienste: 1, stunden: '4 h' }, { dienste: 2, stunden: '6 h' }]);
+    // Lea: Mo 02. Dienst (krank am 09. zählt nicht) · Ben: Mo 02. Dienst, Sa 07. Sonderdienst, Mi 04. Urlaub
+    expect(p.summen).toEqual([{ dienste: 1, stunden: '4 h' }, { dienste: 3, stunden: '6 h' }]);
+  });
+
+  it('regulärer Dienst und Sonderdienst am selben Tag zählen als ein Diensttag (Stunden beider zählen)', () => {
+    const p = baueMonatsplan(eingabe({
+      abwesenheiten: [],
+      dienste: [
+        dienst({ id: 'a', datum: '2026-11-02', personen: ['ben'] }),
+        dienst({ id: 's', datum: '2026-11-02', ist_sonder: true, bezeichnung: 'Elternabend', von: '19:00', bis: '21:00', personen: ['ben'] }),
+      ],
+    }));
+    expect(p.summen[1]).toEqual({ dienste: 1, stunden: '6 h' });
+  });
+
+  it('Urlaub zählt nicht an Tagen ohne Öffnung, an Feiertagen oder in Schließzeiten; Urlaub an einem Diensttag nur einmal', () => {
+    const p = baueMonatsplan(eingabe({
+      dienste: [dienst({ id: 'a', datum: '2026-11-02', personen: ['ben'] })],
+      abwesenheiten: ['2026-11-02', '2026-11-03', '2026-11-18', '2026-11-23', '2026-11-30'].map((datum) => ({ id: datum, person_id: 'ben', datum, typ: 'urlaub' as const, notiz: null })),
+    }));
+    // 02.: Dienst + Urlaub = 1 · 03.: Dienstag, kein Öffnungstag · 18.: Feiertag · 23.: Schließzeit · 30.: Montag = 1
+    expect(p.summen[1]!.dienste).toBe(2);
   });
 
   it('vorläufig steht im Titel', () => {

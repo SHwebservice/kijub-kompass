@@ -580,3 +580,16 @@ Die 77 Programmpunkte des alten KiJuB Kompass wurden einmalig übernommen: direk
 - **Blatt „Tage“:** alle Protokolle nach Monaten, jeder Monat lässt sich links mit +/− auf- und zuklappen. Echtes Datum (TT.MM.JJJJ) mit Wochentag, Verlauf und Vorkommnisse mit Zeilenumbruch. Tage mit Vorkommnissen sind orange hinterlegt, Wochenenden grau. Nach jedem Monat steht eine Summenzeile mit Tagen, Ø je Tag und höchster Zahl.
 - **Beide Blätter:** feste Kopfzeile beim Scrollen, Druck auf DIN A4 quer in Seitenbreite, Fußzeile mit Treff und Seitenzahl, echte Zahlen zum Weiterrechnen.
 - Technik: ExcelJS (wird erst beim Klick geladen), das Diagramm wird als Bild gezeichnet (Canvas), damit es in Excel, LibreOffice und Google Tabellen gleich aussieht. Logik und Aufbau in `src/tagesprotokoll/excel.ts` (mit Tests, die die Datei wieder einlesen).
+
+## Dienstplan: Zählung der Diensttage korrigiert (2026-12-11)
+
+- **Urlaub zählt als Diensttag:** Unten in der Tabelle („Tage“) und in der Summenzeile des PDF-Monatsplans zählt ein Urlaubstag wie ein Dienst – aber nur an Öffnungstagen (nicht an Feiertagen, in Schließzeiten oder an Tagen ohne Öffnung). Hat jemand an einem Tag Dienst und Urlaub, zählt der Tag einmal. Krank und Sonstiges zählen nicht als Diensttag.
+- **Ein Tag mit regulärem Dienst und Sonderdienst zählt einmal.** Im PDF wurde er bisher doppelt gezählt. Die Stunden beider Dienste werden weiter zusammengerechnet.
+
+## Dienstplan: Hinweis auf neue Einteilungen statt Punkt (2026-12-11)
+
+- Der kleine blaue Punkt in der eigenen Spalte der Tabelle entfällt (er war leicht mit dem Dienst-Punkt zu verwechseln).
+- Stattdessen steht über der Tabelle im Dienstplan und oben auf „Meine Dienste“ ein Hinweis: „🔔 2 neue Einteilungen für dich seit deinem letzten Besuch: [Mo 14.12. 15:00–19:00] [Sa 19.12. 16:00–20:00 (Sonderdienst Weihnachtsfeier)] · [Gesehen]“. Er zeigt alle kommenden neuen Einteilungen (im Dienstplan die des Treffs, auch außerhalb der angezeigten Woche; auf „Meine Dienste“ aller Treffs mit Namen).
+- Ein Tipp auf einen Tag öffnet ihn im Dienstplan (bei Bedarf wird dorthin geblättert).
+- **Die Markierung bleibt, bis „Gesehen“ angetippt wird** – bisher verschwand sie schon beim nächsten Öffnen. Beim allerersten Besuch wird einmal ein Ausgangspunkt gemerkt, damit nicht alle bisherigen Dienste als neu erscheinen.
+- Die Schilder „neu“ in „Deine Dienste“, auf „Meine Dienste“ und auf der Startseite bleiben und verschwinden ebenfalls mit „Gesehen“.

@@ -10,7 +10,8 @@ import {
 } from '../../treffs/api';
 import { addTage, dienstZeit, istNeu, monatErster, monatText, stundenSumme, stundenText } from '../../treffs/dienstplan';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../../components/ui';
-import { useLetzterBesuchDienste } from './gesehen';
+import { useDiensteGesehen } from './gesehen';
+import { NeueDienste } from './NeueDienste';
 
 /** Wie weit „Meine Dienste“ vorausschaut. */
 export const VORSCHAU_TAGE = 120;
@@ -37,12 +38,12 @@ export function MeineDienste() {
   const wuensche = useLaden(async () => (ich ? (await listeMeineWuensche(ich.id, heute)) ?? [] : []), `meine-wuensche-${ich?.id}-${heute}`);
   const treffIds = [...new Set((dienste.daten ?? []).map((d) => d.treff_id))].sort();
   const fest = useLaden(async () => (await listeVeroeffentlicht(treffIds, heute, bis)) ?? [], `meine-veroeffentlicht-${treffIds.join(',')}-${heute}`);
-  const letzterBesuch = useLetzterBesuchDienste(ich?.id);
+  const { seit: letzterBesuch, gesehen } = useDiensteGesehen(ich?.id);
   if (!ich) return null;
 
   const istFest = (d: MeinDienst) => (fest.daten ?? []).some((m) => m.treff_id === d.treff_id && m.monat === monatErster(d.datum));
   const gruppen = nachMonat(dienste.daten ?? []);
-  const neue = (dienste.daten ?? []).filter((d) => istNeu(d.eingeteilt_am, letzterBesuch)).length;
+  const neue = (dienste.daten ?? []).filter((d) => istNeu(d.eingeteilt_am, letzterBesuch));
   const offeneWuensche = (wuensche.daten ?? []).filter((w) => w.status === 'offen');
 
   return (
@@ -51,7 +52,7 @@ export function MeineDienste() {
       <div className="stack">
         {(dienste.fehler || wuensche.fehler) && <Alert ton="error">{dienste.fehler ?? wuensche.fehler}</Alert>}
         {dienste.laedt && <Spinner />}
-        {neue > 0 && <Alert ton="info">{neue === 1 ? 'Ein Dienst ist' : `${neue} Dienste sind`} seit deinem letzten Besuch neu eingeteilt (markiert mit „neu“).</Alert>}
+        <NeueDienste dienste={neue} mitTreff gesehen={gesehen} />
 
         {!dienste.laedt && gruppen.length === 0 && (
           <EmptyState icon="🗓️" titel="Keine Dienste eingeteilt">In den nächsten {VORSCHAU_TAGE} Tagen stehst du in keinem Dienstplan. Wünschen kannst du dir Dienste im Dienstplan deines Treffs.</EmptyState>

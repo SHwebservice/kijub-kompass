@@ -72,9 +72,12 @@ export function baueMonatsplan(e: MonatsplanEingabe): Monatsplan {
     const besetzt = new Set<string>();
     const zellen = team.map((m, i) => {
       const teile: string[] = [];
-      if (regulaer?.personen.includes(m.person_id)) { teile.push('X'); summen[i]!.dienste += 1; summen[i]!.stunden += dienstStunden(regulaer); besetzt.add(m.person_id); }
-      for (const s of sonder.filter((x) => x.personen.includes(m.person_id))) { teile.push('S'); summen[i]!.dienste += 1; summen[i]!.stunden += dienstStunden(s); besetzt.add(m.person_id); }
+      if (regulaer?.personen.includes(m.person_id)) { teile.push('X'); summen[i]!.stunden += dienstStunden(regulaer); besetzt.add(m.person_id); }
+      for (const s of sonder.filter((x) => x.personen.includes(m.person_id))) { teile.push('S'); summen[i]!.stunden += dienstStunden(s); besetzt.add(m.person_id); }
       const weg = e.abwesenheiten.find((a) => a.datum === datum && a.person_id === m.person_id && a.typ !== 'verhindert');
+      // Diensttage: ein Tag mit regulärem Dienst und Sonderdienst zählt einmal; Urlaub an einem Öffnungstag zählt auch als Diensttag
+      const urlaubstag = weg?.typ === 'urlaub' && !!oeffnung && !feiertag && !schliesszeit;
+      if (besetzt.has(m.person_id) || urlaubstag) summen[i]!.dienste += 1;
       if (weg && weg.typ !== 'verhindert') teile.push(MARKE[weg.typ]);
       // „Sonstiges“: was genau (z. B. Fortbildung), steht im Hinweis
       if (weg?.typ === 'sonstiges' && weg.notiz?.trim()) hinweise.push(`${m.vorname}: ${weg.notiz.trim()}`);

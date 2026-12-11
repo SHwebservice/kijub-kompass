@@ -44,13 +44,20 @@ describe('Meine Dienste', () => {
     expect(screen.getByRole('link', { name: new RegExp('15:00–19:00 Uhr') })).toHaveAttribute('href', `/treffs/t1/dienstplan?datum=${inTagen(1)}`);
   });
 
-  it('markiert neu Eingeteilte seit dem letzten Besuch und merkt sich den Besuch', async () => {
+  it('neue Einteilungen: Hinweis mit Tag und Treff und „neu“ am Dienst; bleibt bis „Gesehen“', async () => {
     vi.mocked(api.holeDiensteGesehen).mockResolvedValue('2020-01-01T00:00:00Z');
     vi.mocked(api.listeMeineDienste).mockResolvedValue([dienst('a', inTagen(1), { eingeteilt_am: '2026-01-01T00:00:00Z' }), dienst('b', inTagen(2))]);
     renderMitAuth(<MeineDienste />, betreuerin);
-    expect(await screen.findByText('neu')).toBeInTheDocument();
-    expect(screen.getByText(/Ein Dienst ist seit deinem letzten Besuch neu eingeteilt/)).toBeInTheDocument();
+    const hinweis = await screen.findByRole('region', { name: 'Neue Einteilungen' });
+    expect(hinweis).toHaveTextContent('Neu für dich seit deinem letzten Besuch');
+    expect(within(hinweis).getByRole('link')).toHaveAttribute('href', `/treffs/t1/dienstplan?datum=${inTagen(1)}`);
+    expect(within(hinweis).getByRole('link')).toHaveTextContent('Treff Nord');
+    expect(screen.getByText('neu')).toBeInTheDocument();
+    expect(api.merkeDiensteGesehen).not.toHaveBeenCalled();
+    await userEvent.click(within(hinweis).getByRole('button', { name: 'Gesehen' }));
     expect(api.merkeDiensteGesehen).toHaveBeenCalledWith('ich');
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Neue Einteilungen' })).not.toBeInTheDocument());
+    expect(screen.queryByText('neu')).not.toBeInTheDocument();
   });
 
   it('ohne Dienste: Hinweis; offene Wünsche stehen darunter', async () => {

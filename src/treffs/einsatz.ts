@@ -1,5 +1,5 @@
 import { wochentagKurz } from '../freizeiten/logik';
-import { abwesenheitText, feiertagAm, istNeu, schliesszeitText, type Abwesenheit, type Feiertag, type Tageskarte } from './dienstplan';
+import { abwesenheitText, feiertagAm, schliesszeitText, type Abwesenheit, type Feiertag, type Tageskarte } from './dienstplan';
 import { sortiereTreffTeam, type TreffMitglied } from './logik';
 
 /**
@@ -36,8 +36,6 @@ export interface EinsatzZelle {
   abwesendText: string | null;
   /** Offener Dienstwunsch (nur wenn danach gefragt wird). */
   wunsch: boolean;
-  /** Seit dem letzten Besuch neu eingeteilt (nur für die eigene Zeile). */
-  neu: boolean;
 }
 
 export interface EinsatzZeile {
@@ -45,7 +43,10 @@ export interface EinsatzZeile {
   name: string;
   leitung: boolean;
   zellen: EinsatzZelle[];
-  /** An wie vielen Tagen die Person eingeteilt ist. */
+  /**
+   * Diensttage: Tage mit regulärem Dienst oder Sonderdienst – ein Tag mit beidem zählt einmal – und Urlaubstage an Öffnungstagen
+   * (nicht an Feiertagen oder in Schließzeiten); Urlaub an einem Diensttag zählt ebenfalls nur einmal.
+   */
   tage: number;
 }
 
@@ -60,9 +61,10 @@ export interface EinsatzOptionen {
   mindestbesetzung?: number;
   /** Die angemeldete Person: ihre Zeile steht oben. */
   ichId?: string;
-  /** Letzter Besuch der angemeldeten Person: neuere Einteilungen in ihrer Zeile gelten als neu. */
-  letzterBesuch?: string | null;
 }
+
+/** Urlaub zählt als Diensttag, wenn der Treff an dem Tag regulär geöffnet hat (kein Feiertag, keine Schließzeit). */
+export const urlaubZaehlt = (k: Tageskarte, feiertage: Feiertag[], treffId: string) => !!k.oeffnung && !k.geschlossen && !feiertagAm(k.datum, feiertage, treffId);
 
 export function baueEinsatz(
   karten: Tageskarte[], mitglieder: Mitglied[], abwesenheiten: Abwesenheit[], feiertage: Feiertag[], treffId: string, heute: string, opt: EinsatzOptionen = {},
@@ -83,7 +85,6 @@ export function baueEinsatz(
   const sortiert = sortiereTreffTeam(mitglieder);
   const reihenfolge = opt.ichId ? [...sortiert.filter((m) => m.person_id === opt.ichId), ...sortiert.filter((m) => m.person_id !== opt.ichId)] : sortiert;
   const zeilen: EinsatzZeile[] = reihenfolge.map((m) => {
-    const ich = m.person_id === opt.ichId;
     const zellen = karten.map((k): EinsatzZelle => {
       const dienst = k.regulaer?.personen.includes(m.person_id) ?? false;
       const sonder = k.sonder.filter((s) => s.personen.includes(m.person_id));
@@ -93,12 +94,11 @@ export function baueEinsatz(
         // Urlaub und Krankheit gehen „kann nicht“ vor
         ...((w) => ({ abwesend: w?.typ ?? null, abwesendText: w ? abwesenheitText(w) : null }))(abwesenheiten.filter((a) => a.datum === k.datum && a.person_id === m.person_id).sort((a, b) => (a.typ === 'verhindert' ? 1 : 0) - (b.typ === 'verhindert' ? 1 : 0))[0]),
         wunsch: (opt.mitWuenschen ?? false) && (k.regulaer?.wuensche.some((w) => w.person_id === m.person_id && w.status === 'offen') ?? false),
-        neu: ich && [...(dienst ? [k.regulaer!] : []), ...sonder].some((d) => istNeu(d.seit?.[m.person_id], opt.letzterBesuch ?? null)),
       };
     });
     return {
       person_id: m.person_id, name: `${m.vorname} ${m.nachname}`, leitung: m.rolle === 'treffleitung', zellen,
-      tage: zellen.filter((z) => z.dienst || z.sonder.length > 0).length,
+      tage: zellen.filter((z, i) => z.dienst || z.sonder.length > 0 || (z.abwesend === 'urlaub' && urlaubZaehlt(karten[i]!, feiertage, treffId))).length,
     };
   });
 

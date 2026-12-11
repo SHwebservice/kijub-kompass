@@ -16,7 +16,7 @@ import { ungeleseneJeTreff } from '../teamprotokolle/logik';
 import { standJeFreizeit } from '../checkliste/logik';
 import { protokollFaellig } from '../tagesprotokoll/logik';
 import { addTage } from '../treffs/dienstplan';
-import { useLetzterBesuchDienste } from './dienste/gesehen';
+import { useDiensteGesehen } from './dienste/gesehen';
 import { Bewerben } from './heute/Bewerben';
 import { Bento } from './heute/Bento';
 import { Feed } from './heute/Feed';
@@ -45,7 +45,7 @@ export function Heute() {
 
   const freizeiten = useLaden(listeFreizeiten, 'heute-freizeiten');
   const dienste = useLaden(async () => (hatTreffs && ich ? listeMeineDienste(ich.id, heute, addTage(heute, DIENSTE_TAGE)) : []), `heute-dienste-${hatTreffs}-${heute}`);
-  const letzterBesuchDienste = useLetzterBesuchDienste(hatTreffs ? ich?.id : undefined, false);      // nur anzeigen; gemerkt wird in „Meine Dienste“ und im Dienstplan
+  const letzterBesuchDienste = useDiensteGesehen(hatTreffs ? ich?.id : undefined).seit;      // nur anzeigen; „Gesehen“ gibt es in „Meine Dienste“ und im Dienstplan
   const treffs = useLaden(async () => (hatTreffs || tk ? listeTreffs() : []), `heute-treffs-${hatTreffs}-${tk}`);
 
   // Die Freizeiten und Treffs, für die die Startseite Hinweise und Absprachen einsammelt
