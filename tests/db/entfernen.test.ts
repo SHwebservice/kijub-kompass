@@ -146,3 +146,22 @@ describe('Person endgültig löschen: Kaskade', () => {
     expect(r.rows).toHaveLength(0);
   });
 });
+
+describe('Freizeit löschen', () => {
+  it('nimmt die Zuordnungen und Bewerbungen aktiver Personen mit, die Personen bleiben', async () => {
+    const fk = await person(db, 'FzKoord', { koordination: true, kategorie: 'Hauptamtliche*r' });
+    const lea = await person(db, 'AltLea', { kategorie: 'Hauptamtliche*r' });
+    const tom = await person(db, 'AltTom');
+    const alt = (await q<{ id: string }>(
+      `insert into freizeiten (name, start_datum, ende_datum) values ('Alt', current_date-400, current_date-396) returning id`)).rows[0]!.id;
+    await q(`insert into freizeit_team values ($1, $2, 'leitung'), ($1, $3, 'teamer')`, [alt, lea.id, tom.id]);
+    await q(`insert into bewerbungen (person_id, freizeit_id, status) values ($1, $2, 'angenommen')`, [tom.id, alt]);
+
+    await als(db, fk, () => q('delete from freizeiten where id = $1', [alt]));
+
+    expect((await q('select 1 from freizeit_team where freizeit_id = $1', [alt])).rows).toHaveLength(0);
+    expect((await q('select 1 from bewerbungen where freizeit_id = $1', [alt])).rows).toHaveLength(0);
+    const aktiv = await q<{ aktiv: boolean }>('select aktiv from personen where id = any($1)', [[lea.id, tom.id]]);
+    expect(aktiv.rows.map((r) => r.aktiv)).toEqual([true, true]);
+  });
+});

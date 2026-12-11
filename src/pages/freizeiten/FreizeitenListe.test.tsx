@@ -175,6 +175,15 @@ describe('Freizeiten-Liste: andere Rollen', () => {
     expect(heuteApi.ladeHeute).toHaveBeenCalledWith(expect.not.objectContaining({ besuch: true }));       // kein Besuch vermerkt
   });
 
+  it('ohne aktuelle Saison startet die Freizeitenkoordination bei „Alle kommenden“; „Saison“ bleibt wählbar', async () => {
+    vi.mocked(api.listeFreizeiten).mockResolvedValue(liste.filter((f) => !['meine', 'bald', 'laeuft'].includes(f.id)));
+    renderMitAuth(<FreizeitenListe />, { ich: { ist_freizeitkoordination: true, kategorie: 'Hauptamtliche*r' } });
+    expect(await screen.findByText('Fremde Freizeit')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Alle kommenden' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Saison' }));
+    expect(await screen.findByText('Gerade keine Saison')).toBeInTheDocument();
+  });
+
   it('TeamerInnen haben keinen Reiter „Saison“ und laden nichts dafür', async () => {
     renderMitAuth(<FreizeitenListe />, teamerMitZuordnung);
     await screen.findByText('Meine Sommerfreizeit');

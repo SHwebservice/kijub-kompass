@@ -11,6 +11,7 @@ import {
   darfBeworbenWerden, ferienText, gruppiereNachFerien, heuteIso, phase, tageBisStart, zeitraumText,
 } from '../../freizeiten/logik';
 import { rolleInFreizeit } from '../../lib/rollen';
+import { aktuelleFreizeiten } from '../../heute/logik';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../../components/ui';
 import { fzStreifen } from '../../components/FreizeitFarbe';
 import { ZeitraumBewerben } from './ZeitraumBewerben';
@@ -36,9 +37,11 @@ export function FreizeitenListe() {
   const meineIds = new Set([...rollen.leitungFreizeiten, ...rollen.teamerFreizeiten]);
   const darfAlle = rollen.freizeitkoordination || rollen.bewerbend;
   const tabs: Tab[] = [...(rollen.freizeitkoordination ? ['saison' as const] : []), ...(meineIds.size > 0 || !darfAlle ? ['meine' as const] : []), ...(darfAlle ? ['alle' as const] : []), 'vergangen'];
-  const tab: Tab = gewaehlt && tabs.includes(gewaehlt) ? gewaehlt : tabs[0]!;
-
   const alle = liste.daten ?? [];
+  // Ohne aktuelle Saison (nichts läuft, nichts beginnt in zwei Wochen) startet die Freizeitenkoordination gleich bei „Alle kommenden“.
+  const saisonLeer = liste.daten != null && aktuelleFreizeiten(alle, heute).length === 0;
+  const standard: Tab = tabs[0] === 'saison' && saisonLeer && tabs.includes('alle') ? 'alle' : tabs[0]!;
+  const tab: Tab = gewaehlt && tabs.includes(gewaehlt) ? gewaehlt : standard;
   const sichtbar = alle.filter((f) => {
     const p = phase(f, heute);
     if (tab === 'vergangen') return p === 'vergangen' && (rollen.freizeitkoordination || meineIds.has(f.id));
