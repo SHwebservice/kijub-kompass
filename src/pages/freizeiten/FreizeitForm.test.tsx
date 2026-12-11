@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.mocked(api.listeTags).mockResolvedValue(['Küche', 'Großfreizeit']);
   vi.mocked(api.speichereFreizeit).mockResolvedValue('neu-id');
   vi.mocked(api.loescheFreizeit).mockResolvedValue(undefined);
+  vi.mocked(api.offeneBewerbungen).mockResolvedValue([]);
 });
 
 /** Wartet, bis Formular UND die nachgeladenen Listen (Orte, Schlagworte) da sind – sonst sind Auswahlfelder noch leer. */
@@ -185,6 +186,24 @@ describe('Freizeit bearbeiten', () => {
     await userEvent.click(loeschen);
     expect(api.loescheFreizeit).toHaveBeenCalledWith('f1');
     expect(await screen.findByTestId('andere-seite')).toBeInTheDocument();
+  });
+
+  it('Schließen bei offenen Bewerbungen: Hinweis mit Anzahl; ohne offene Bewerbungen kein Hinweis', async () => {
+    vi.mocked(api.offeneBewerbungen).mockResolvedValue([{ id: 'b1' }, { id: 'b2' }] as never);
+    await bearbeiten();
+    await screen.findByLabelText(/Bewerbungen möglich/);
+    expect(api.offeneBewerbungen).toHaveBeenCalledWith('f1');
+    expect(screen.queryByText(/Bewerbungen offen/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/Bewerbungen möglich/));
+    expect(await screen.findByText(/Es sind noch 2 Bewerbungen offen/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/Bewerbungen möglich/));                     // wieder an: Hinweis weg
+    expect(screen.queryByText(/Bewerbungen offen/)).not.toBeInTheDocument();
+  });
+
+  it('Schließen ohne offene Bewerbungen: kein Hinweis', async () => {
+    await bearbeiten();
+    await userEvent.click(await screen.findByLabelText(/Bewerbungen möglich/));
+    expect(screen.queryByText(/offen. Sie bleib/)).not.toBeInTheDocument();
   });
 
   it('unbekannte Freizeit: verständliche Meldung statt Formular', async () => {

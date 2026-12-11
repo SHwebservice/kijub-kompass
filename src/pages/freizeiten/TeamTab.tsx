@@ -3,14 +3,15 @@ import { useLaden } from '../../lib/laden';
 import { useLive } from '../../lib/live';
 import { fehlerText } from '../../lib/fehler';
 import {
-  holeTeam, listeFreizeiten, listePersonen, teamEntfernen, teamRolleAendern, type FreizeitDetailDaten, type TeamMitglied,
+  holeTeam, listeFreizeiten, listePersonen, teamEntfernen, teamRolleAendern, type FreizeitDetailDaten, type OffeneBewerbung, type TeamMitglied,
 } from '../../freizeiten/api';
 import { ROLLEN_LABEL, sortiereTeam } from '../../freizeiten/logik';
 import type { RolleInFreizeit } from '../../lib/rollen';
 import { freizeitTeamHinzufuegen, listeFreizeitTeams, listeUeberschneidungsFreigaben } from '../../zuordnung/api';
 import { FREIZEIT_ROLLEN, indexiere, kandidatenFuer, konfliktText, konflikteFuer, paarSchluessel, personName } from '../../zuordnung/logik';
 import { MehrfachZuordnung } from '../zuordnung/MehrfachZuordnung';
-import { Alert, Badge, Button, EmptyState, Spinner } from '../../components/ui';
+import { BewerbungEintrag, type Entscheidung } from './BewerbungEintrag';
+import { Alert, Badge, Button, Card, EmptyState, Spinner } from '../../components/ui';
 
 function Kontakt({ m }: { m: TeamMitglied }) {
   const teile = [
@@ -31,14 +32,25 @@ function Kontakt({ m }: { m: TeamMitglied }) {
   );
 }
 
-/** Team der Freizeit. Kontaktdaten kommen nur an, wenn die Datenbank sie freigibt (Leitung, Koordination). Die Koordination verwaltet das Team. */
-export function TeamTab({ freizeit: f, rolle }: { freizeit: FreizeitDetailDaten; rolle: RolleInFreizeit }) {
+/**
+ * Team der Freizeit. Kontaktdaten kommen nur an, wenn die Datenbank sie freigibt (Leitung, Koordination). Die Koordination verwaltet das Team
+ * und entscheidet hier auch die offenen Bewerbungen für diese Freizeit (geladen von FreizeitDetail, damit die Zahl im Kopf mitzieht).
+ */
+export function TeamTab({ freizeit: f, rolle, bewerbungen = [], bewerbungenNeuLaden }: {
+  freizeit: FreizeitDetailDaten; rolle: RolleInFreizeit; bewerbungen?: OffeneBewerbung[]; bewerbungenNeuLaden?: () => void;
+}) {
   const team = useLaden(() => holeTeam(f.id), `team-${f.id}`);
   const verwaltung = rolle === 'koordination';
   const personen = useLaden(async () => (verwaltung ? listePersonen() : []), `personen-${verwaltung}`);
   useLive(['freizeit_team'], () => team.neuLaden());
   const [fehler, setFehler] = useState<string | null>(null);
   const [arbeitet, setArbeitet] = useState(false);
+  const [entscheidung, setEntscheidung] = useState<Entscheidung | null>(null);
+
+  function entschieden(e: Entscheidung) {
+    setEntscheidung(e);
+    if (e.ton === 'success') { team.neuLaden(); bewerbungenNeuLaden?.(); }
+  }
 
   async function ausfuehren(aktion: () => Promise<void>) {
     setFehler(null); setArbeitet(true);
@@ -65,6 +77,15 @@ export function TeamTab({ freizeit: f, rolle }: { freizeit: FreizeitDetailDaten;
     <div className="stack">
       {team.fehler && <Alert ton="error">{team.fehler}</Alert>}
       {fehler && <Alert ton="error">{fehler}</Alert>}
+      {entscheidung && <Alert ton={entscheidung.ton}>{entscheidung.text}</Alert>}
+      {verwaltung && bewerbungen.length > 0 && (
+        <Card>
+          <h2>Offene Bewerbungen <span className="saison__anzahl">· {bewerbungen.length}</span></h2>
+          <ul className="list" aria-label="Offene Bewerbungen für diese Freizeit">
+            {bewerbungen.map((b) => <BewerbungEintrag key={b.id} b={b} mitFreizeit={false} onEntschieden={entschieden} />)}
+          </ul>
+        </Card>
+      )}
       {team.laedt && <Spinner />}
       {!team.laedt && mitglieder.length === 0 && <EmptyState icon="👥" titel="Noch niemand zugeordnet" />}
 

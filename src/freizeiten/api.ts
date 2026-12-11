@@ -248,10 +248,13 @@ export async function bewerbungZurueckziehen(freizeitId: string, personId: strin
   pruefe(await supabase.from('bewerbungen').delete().eq('freizeit_id', freizeitId).eq('person_id', personId).eq('status', 'offen'));
 }
 
-export async function offeneBewerbungen(): Promise<OffeneBewerbung[]> {
-  return pruefe(await supabase.from('bewerbungen')
+/** Offene Bewerbungen – alle oder nur die einer Freizeit. */
+export async function offeneBewerbungen(freizeitId?: string): Promise<OffeneBewerbung[]> {
+  let abfrage = supabase.from('bewerbungen')
     .select('id, notiz, created_at, person:personen!person_id(vorname, nachname, mail, kategorie), freizeit:freizeiten!freizeit_id(id, name, start_datum, ende_datum)')
-    .eq('status', 'offen').order('created_at')) as unknown as OffeneBewerbung[];
+    .eq('status', 'offen');
+  if (freizeitId) abfrage = abfrage.eq('freizeit_id', freizeitId);
+  return pruefe(await abfrage.order('created_at')) as unknown as OffeneBewerbung[];
 }
 
 export async function bewerbungAnnehmen(id: string, rolle: 'teamer' | 'leitung' = 'teamer'): Promise<void> {

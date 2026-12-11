@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLaden } from '../../lib/laden';
 import { fehlerText } from '../../lib/fehler';
 import {
-  holeFreizeit, listeOrte, listeTags, loescheFreizeit, speichereFreizeit, type FreizeitFormular,
+  holeFreizeit, listeOrte, listeTags, loescheFreizeit, offeneBewerbungen, speichereFreizeit, type FreizeitFormular,
 } from '../../freizeiten/api';
 import { leeresFormular, formularAusDetail, validiereFreizeit, type Fehlerliste } from '../../freizeiten/formular';
 import { FERIEN_LABEL, FREIZEIT_FARBEN, FREIZEIT_TYPEN, MAX_FERIENWOCHEN, freizeitFarbe, type Ferienzeitraum, type FreizeitTyp } from '../../freizeiten/logik';
@@ -29,6 +29,10 @@ function FormInhalt({ id, start }: { id: string | null; start: FreizeitFormular 
   const orte = useLaden(listeOrte, 'orte');
   const tags = useLaden(listeTags, 'tags');
   const [f, setF] = useState<FreizeitFormular>(start);
+  // Für den Hinweis beim Schließen: offene Bewerbungen bleiben bestehen und wollen entschieden werden
+  const offene = useLaden(async () => (id ? (await offeneBewerbungen(id)).length : 0), `form-offene-${id ?? 'neu'}`);
+  const anzahlOffen = offene.daten ?? 0;
+  const wirdGeschlossen = start.bewerbung_offen && !f.bewerbung_offen && anzahlOffen > 0;
   const [fehler, setFehler] = useState<Fehlerliste>({});
   const [meldung, setMeldung] = useState<string | null>(null);
   const [arbeitet, setArbeitet] = useState(false);
@@ -45,7 +49,8 @@ function FormInhalt({ id, start }: { id: string | null; start: FreizeitFormular 
     setArbeitet(true);
     try {
       const fid = await speichereFreizeit(id, f);
-      navigate(`/freizeiten/${fid}`);
+      // Gerade geschlossen und noch Bewerbungen offen: gleich dorthin, wo sie entschieden werden
+      navigate(wirdGeschlossen ? `/freizeiten/${fid}/team` : `/freizeiten/${fid}`);
     } catch (err) {
       setMeldung(fehlerText(err, 'Die Freizeit konnte nicht gespeichert werden.'));
     } finally { setArbeitet(false); }
@@ -82,6 +87,12 @@ function FormInhalt({ id, start }: { id: string | null; start: FreizeitFormular 
             <input type="checkbox" checked={f.bewerbung_offen} onChange={(e) => set('bewerbung_offen', e.target.checked)} />
             <span>Bewerbungen möglich <span className="field__hint">(abschalten, wenn die Freizeit voll besetzt ist – sie steht dann als „voll“ in der Liste)</span></span>
           </label>
+          {wirdGeschlossen && (
+            <Alert ton="warning">
+              {anzahlOffen === 1 ? 'Es ist noch 1 Bewerbung offen. Sie bleibt' : `Es sind noch ${anzahlOffen} Bewerbungen offen. Sie bleiben`} bestehen
+              und sollten entschieden werden – nach dem Speichern geht es direkt zum Reiter „Team“, wo du sie annehmen oder ablehnen kannst.
+            </Alert>
+          )}
           <div className="row" style={{ alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 160px' }}>
               <TextField label="Start" type="date" value={f.start_datum} onChange={(e) => set('start_datum', e.target.value)} fehler={fehler.start_datum} required />

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import * as api from '../../freizeiten/api';
 import * as zuordnungApi from '../../zuordnung/api';
 import { FreizeitDetail } from './FreizeitDetail';
+import { sendePush } from '../../mitteilungen/senden';
 import { renderMitAuth, type Szene } from '../../test-utils';
 import { freizeitDetail, mitglied } from '../../test-daten';
 
@@ -35,6 +36,9 @@ beforeEach(() => {
   vi.mocked(api.listePersonen).mockResolvedValue([]);
   vi.mocked(api.listeFreizeiten).mockResolvedValue([]);
   vi.mocked(zuordnungApi.listeFreizeitTeams).mockResolvedValue([]);
+  vi.mocked(api.offeneBewerbungen).mockResolvedValue([]);
+  vi.mocked(api.meineBewerbungen).mockResolvedValue([]);
+  vi.mocked(api.holeVorlaufTage).mockResolvedValue(7);
 });
 
 describe('Freizeit-Detail: Reiter je Rolle', () => {
@@ -273,5 +277,77 @@ describe('Team-Reiter', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: /Ida Neu/ }));
     await userEvent.click(screen.getByRole('button', { name: '1 Person zuordnen' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Dafür fehlt die Berechtigung.');
+  });
+});
+
+describe('Bewerbung in der Freizeit', () => {
+  const offen = [{
+    id: 'b1', notiz: 'Gern als Leitung', created_at: '2027-06-01T10:00:00Z',
+    person: { vorname: 'Ida', nachname: 'Neu', mail: 'ida@test.example', kategorie: 'FSJ' },
+    freizeit: { id: 'f1', name: 'Sommer-Sause', start_datum: '2027-07-05', ende_datum: '2027-07-09' },
+  }];
+
+  it('Bewerbende bewerben sich direkt in der Freizeit, mit Nachricht', async () => {
+    vi.mocked(api.bewerben).mockResolvedValue(undefined);
+    zeige({});
+    await userEvent.click(await screen.findByRole('button', { name: 'Bewerben' }));
+    await userEvent.type(screen.getByLabelText(/Nachricht an die Koordination/), 'Woche 1 passt');
+    vi.mocked(api.meineBewerbungen).mockResolvedValue([{ freizeit_id: 'f1', status: 'offen' }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Bewerbung senden' }));
+    expect(api.bewerben).toHaveBeenCalledWith('f1', expect.any(String), 'Woche 1 passt');
+    expect(sendePush).toHaveBeenCalledWith('bewerbung', 'f1');
+    expect(await screen.findByText(/Deine Bewerbung ist eingegangen/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Zurückziehen' })).toBeInTheDocument();
+  });
+
+  it('offene Bewerbung lässt sich in der Freizeit zurückziehen', async () => {
+    vi.mocked(api.meineBewerbungen).mockResolvedValue([{ freizeit_id: 'f1', status: 'offen' }]);
+    vi.mocked(api.bewerbungZurueckziehen).mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    zeige({});
+    expect(await screen.findByText(/Du hast dich beworben/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Zurückziehen' }));
+    expect(api.bewerbungZurueckziehen).toHaveBeenCalledWith('f1', expect.any(String));
+  });
+
+  it('volle Freizeit und abgelehnte Bewerbung: Stand statt Knopf', async () => {
+    vi.mocked(api.holeFreizeit).mockResolvedValue({ ...detail, bewerbung_offen: false });
+    const { unmount } = zeige({});
+    expect(await screen.findByText(/Diese Freizeit ist voll/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bewerben' })).not.toBeInTheDocument();
+    unmount();
+    vi.mocked(api.holeFreizeit).mockResolvedValue(detail);
+    vi.mocked(api.meineBewerbungen).mockResolvedValue([{ freizeit_id: 'f1', status: 'abgelehnt' }]);
+    zeige({});
+    expect(await screen.findByText(/wurde leider abgelehnt/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bewerben' })).not.toBeInTheDocument();
+  });
+
+  it('Team, Hauptamtliche und Koordination sehen keine Bewerben-Karte', async () => {
+    zeige({ freizeiten: [{ freizeit_id: 'f1', rolle: 'teamer' }] });
+    await screen.findByRole('heading', { name: 'Sommer-Sause' });
+    expect(screen.queryByRole('heading', { name: 'Bewerbung' })).not.toBeInTheDocument();
+    expect(api.meineBewerbungen).not.toHaveBeenCalled();
+  });
+
+  it('Freizeitenkoordination: Schild im Kopf und Entscheidung im Reiter „Team“', async () => {
+    vi.mocked(api.offeneBewerbungen).mockResolvedValue(offen);
+    vi.mocked(api.bewerbungAnnehmen).mockResolvedValue(undefined);
+    zeige({ ich: { ist_freizeitkoordination: true, kategorie: 'Hauptamtliche*r' } });
+    const schild = await screen.findByText('1 offene Bewerbung');
+    expect(schild.closest('a')).toHaveAttribute('href', '/freizeiten/f1/team');
+    expect(api.offeneBewerbungen).toHaveBeenCalledWith('f1');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Team' }));
+    const liste = await screen.findByRole('list', { name: 'Offene Bewerbungen für diese Freizeit' });
+    expect(within(liste).getByText('Ida Neu')).toBeInTheDocument();
+    expect(within(liste).getByText(/Gern als Leitung/)).toBeInTheDocument();
+    await userEvent.selectOptions(within(liste).getByLabelText('Rolle für Ida Neu'), 'leitung');
+    vi.mocked(api.offeneBewerbungen).mockResolvedValue([]);
+    await userEvent.click(within(liste).getByRole('button', { name: 'Annehmen' }));
+    expect(api.bewerbungAnnehmen).toHaveBeenCalledWith('b1', 'leitung');
+    expect(sendePush).toHaveBeenCalledWith('bewerbung_angenommen', 'b1');
+    expect(await screen.findByText('Ida Neu ist jetzt Leitung.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('1 offene Bewerbung')).not.toBeInTheDocument());
   });
 });

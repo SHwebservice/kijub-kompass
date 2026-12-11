@@ -332,7 +332,7 @@ H3 (Einschalten, Testen und Ausschalten je Gerät unter „Mehr“; Hinweis für
 - **Mehrere Personen auf einmal im Reiter „Team“** (Freizeit und Treff): durchsuchbare Liste mit Kategorie-Filter und Häkchen, eine Rolle für alle Ausgewählten, „N Personen zuordnen“ (alle oder keine). In der Freizeit steht bei jeder Person, ob sie zur selben Zeit schon woanders eingeteilt ist.
 - Änderungen erscheinen sofort und bei anderen live (Realtime), Fehler werden angezeigt, ohne dass die Anzeige falsch wird.
 
-**Noch offen:** Zuordnung durch die Leitung der eigenen Freizeit (bewusst nicht: nur Koordination), Rolle beim Annehmen einer Bewerbung wählen, Warnung beim Entfernen aus einem Treff, wenn noch Dienste eingeteilt sind.
+**Noch offen:** Zuordnung durch die Leitung der eigenen Freizeit (bewusst nicht: nur Koordination). *(Rolle beim Annehmen einer Bewerbung wählen und Warnung beim Entfernen aus einem Treff sind inzwischen umgesetzt, siehe Migration `0021`.)*
 
 ## Stand der Umsetzung: Anzeigen und Mitteilungen je Rolle (Phase 9, 2026-09-30)
 
@@ -593,3 +593,12 @@ Die 77 Programmpunkte des alten KiJuB Kompass wurden einmalig übernommen: direk
 - Ein Tipp auf einen Tag öffnet ihn im Dienstplan (bei Bedarf wird dorthin geblättert).
 - **Die Markierung bleibt, bis „Gesehen“ angetippt wird** – bisher verschwand sie schon beim nächsten Öffnen. Beim allerersten Besuch wird einmal ein Ausgangspunkt gemerkt, damit nicht alle bisherigen Dienste als neu erscheinen.
 - Die Schilder „neu“ in „Deine Dienste“, auf „Meine Dienste“ und auf der Startseite bleiben und verschwinden ebenfalls mit „Gesehen“.
+
+## Freizeiten: Bewerbungen direkt in der Freizeit (2026-12-11)
+
+- **Ohne aktuelle Saison startet die Freizeitenkoordination bei „Alle kommenden“:** Läuft gerade keine Freizeit und beginnt keine in den nächsten zwei Wochen, öffnet *Freizeiten* gleich den Reiter „Alle kommenden“. Der Reiter „Saison“ bleibt wählbar.
+- **Bewerben in der Freizeit selbst:** Wer sich bewerben darf und nicht im Team ist, sieht in der Freizeit die Karte „Bewerbung“: „Bewerben“ mit optionaler Nachricht, bei offener Bewerbung „Zurückziehen“, sonst den Stand (angenommen, abgelehnt) oder warum keine Bewerbung möglich ist (voll, Frist abgelaufen). Bisher ging das nur in der Liste unter „Alle kommenden“.
+- **Offene Bewerbungen in der Freizeit:** Die Freizeitenkoordination sieht im Kopf der Freizeit das Schild „n offene Bewerbungen“ (Link zum Reiter „Team“) und entscheidet sie dort oben im Reiter „Team“ – mit Rollenwahl, „Annehmen“ und „Ablehnen“ wie auf der Seite *Bewerbungen* (gemeinsamer Baustein `src/pages/freizeiten/BewerbungEintrag.tsx`).
+- **Hinweis beim Schließen:** Nimmt die Freizeitenkoordination im Formular „Bewerbungen möglich“ heraus, während noch Bewerbungen offen sind, erscheint ein Hinweis mit der Anzahl; nach dem Speichern geht es direkt zum Reiter „Team“, um sie zu entscheiden.
+- **Löschen einer Freizeit** entfernt Team-Zuordnungen und Bewerbungen auch aktiver Personen (Kaskade in der Datenbank, jetzt durch einen Test abgesichert); die Personen bleiben.
+- Die Seite *Bewerbungen* führt mit „← Freizeiten“ zurück (bisher „← Mehr“).
